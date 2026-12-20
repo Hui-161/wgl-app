@@ -6,10 +6,14 @@
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
 const DATA_URL = LOCAL ? "dev-events.json"
   : "https://raw.githubusercontent.com/Hui-161/wgl-app/data/events.json";
-const CATS = { party: "Party", konzert: "Konzert", theater: "Theater", lesung: "Lesung", film: "Film", sonstiges: "Sonstiges" };
+const CATS = {
+  party: "Partys & Clubs", konzert: "Konzerte", markt: "Flohmärkte & Märkte", essen: "Essen & Trinken",
+  freizeit: "Freizeit & Natur", quiz: "Quiz & Spiele", fest: "Feste & Festivals", familie: "Familie & Kinder",
+  theater: "Theater & Bühne", film: "Kino", lesung: "Lesungen & Vorträge", kunst: "Kunst", sonstiges: "Sonstiges"
+};
 const DEFAULT_CATS = ["party", "konzert"];
 const WD = ["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"];
-const MAX_ROWS = 400;
+const MAX_ROWS = 25;
 
 // --- Telegram (optional) ------------------------------------------------------
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -95,6 +99,7 @@ const RANGES = {
   woche: () => { const [a, b] = weekOf(today()); return { kind: "week", first: a, last: b, label: "Diese Woche" }; },
 };
 function rangeText(r) {
+  if (r.kind === "month") return short(r.first) + " – " + short(r.last);
   if (r.kind === "day") {
     const rel = r.first === today() ? "Heute · " : r.first === addDays(today(), 1) ? "Morgen · " : "";
     return rel + fmtDay(r.first);
@@ -102,6 +107,7 @@ function rangeText(r) {
   return `${r.kind === "weekend" ? "Wochenende" : "Woche"} · ${short(r.first)} – ${short(r.last)}`;
 }
 function step(r, dir) {
+  if (r.kind === "month") return {kind:"month", first:addDays(r.first,30*dir), last:addDays(r.last,30*dir)};
   if (r.kind === "day") { const d = addDays(r.first, dir); return { kind: "day", first: d, last: d }; }
   if (r.kind === "weekend") {
     const fri = addDays(r.last, -2 + 7 * dir);       // r.last ist immer ein Sonntag
@@ -119,39 +125,46 @@ const state = {
   genres: new Set(store.get("genres", [])),
   hidden: new Set(store.get("hidden", [])),
   saved: store.get("saved", {}),       // key -> {d, ti, v} (damit Gemerktes auch nach Ablauf lesbar bleibt)
-  search: "",
+  search: "", view: "",
   tab: "liste",
 };
 
+function personal(e) {
+  if (state.cats.size && !state.cats.has(e.c)) return false;
+  return !["konzert","party"].includes(e.c) || !state.genres.size || e.g.some(g => state.genres.has(g));
+}
+const free = e => /\b(eintritt frei|kostenlos|gratis|freier eintritt)\b/i.test(e.ti + " " + e.s);
 function visible(e) {
   if (state.hidden.has(e.v)) return false;
-  if (state.cats.size && !state.cats.has(e.c)) return false;
-  if (state.genres.size && !e.g.some((g) => state.genres.has(g))) return false;
+
   if (state.search) {
     const hay = `${e.ti} ${venueName(e.v)} ${e.s} ${(e.gl || []).join(" ")}`.toLowerCase();
     return state.search.split(/\s+/).every((w) => hay.includes(w));
   }
-  return e.d >= state.range.first && e.d <= state.range.last;
+  if (e.d < state.range.first || e.d > state.range.last) return false;
+  if (state.view === "mine") return personal(e);
+  if (state.view === "free") return free(e);
+  return !state.view || state.view === "all" || e.c === state.view;
 }
 const venueName = (k) => (state.data.venues[k] && state.data.venues[k].n) || k;
 
 // --- Darstellung -------------------------------------------------------------------
 function renderChips() {
   const z = $("zeitraum"); z.replaceChildren();
-  for (const [key, label] of [["heute", "Heute"], ["wochenende", "Wochenende"], ["woche", "Woche"]])
+  for (const [key, label] of [["heute", "Heute"], ["morgen", "Morgen"], ["wochenende", "Wochenende"], ["woche", "Woche"]])
     z.append(el("button", { class: "chip" + (state.rangeKey === key ? " on" : ""), on: { click: () => {
       state.rangeKey = key; state.range = RANGES[key](); state.search = ""; $("suche").value = ""; render(); } } }, label));
 
   const k = $("kategorien"); k.replaceChildren();
   for (const [key, label] of Object.entries(CATS))
-    k.append(el("button", { class: "chip" + (state.cats.has(key) ? " on" : ""), on: { click: () => {
+    k.append(el("button", { "aria-pressed": String(state.cats.has(key)), class: "chip" + (state.cats.has(key) ? " on" : ""), on: { click: () => {
       state.cats.has(key) ? state.cats.delete(key) : state.cats.add(key);
       store.set("cats", [...state.cats]); render(); } } }, label));
 
   const g = $("genres"); g.replaceChildren();
-  g.append(el("span", { class: "muted chip-label" }, "Genres:"));
+
   for (const [key, label] of Object.entries(state.data.genres))
-    g.append(el("button", { class: "chip" + (state.genres.has(key) ? " on" : ""), on: { click: () => {
+    g.append(el("button", { "aria-pressed": String(state.genres.has(key)), class: "chip" + (state.genres.has(key) ? " on" : ""), on: { click: () => {
       state.genres.has(key) ? state.genres.delete(key) : state.genres.add(key);
       store.set("genres", [...state.genres]); render(); } } }, label));
 
@@ -164,19 +177,72 @@ function eventRow(e) {
   return el("button", { class: "ev", on: { click: () => openDetail(e) } },
     el("span", { class: "time" }, e.t || "–"),
     el("span", { class: "title" }, e.ti, e.st ? el("span", { class: "badge " + e.st }, e.st) : null),
-    state.saved[e.k] ? el("span", { class: "star", "aria-label": "gemerkt" }, "★") : el("span"),
+    state.saved[e.k] ? el("span", { class: "star", "aria-label": "gemerkt" }, "ja") : el("span"),
     el("span", { class: "meta" }, meta));
 }
 
 function renderList(target, events, emptyText) {
   target.replaceChildren();
   if (!events.length) { target.append(el("p", { class: "empty" }, emptyText)); return; }
-  let day = null, box = null, n = 0;
+  const groups = new Map();
   for (const e of events) {
-    if (n++ >= MAX_ROWS) { target.append(el("p", { class: "empty" }, `… und ${events.length - MAX_ROWS} weitere – bitte Suche oder Filter eingrenzen.`)); break; }
-    if (e.d !== day) { day = e.d; box = el("div", { class: "day" }, el("h3", {}, fmtDay(day))); target.append(box); }
-    box.append(eventRow(e));
+    const key = JSON.stringify([e.ti, e.v, e.c, e.st]);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(e);
   }
+  const items = [...groups.values()];
+  let day, box, offset = 0;
+  function more() {
+    for (const group of items.slice(offset, offset + MAX_ROWS)) {
+      const e = group[0];
+      if (e.d !== day) {
+        day = e.d; box = el("div", { class: "day" }, el("h3", {}, fmtDay(day))); target.append(box);
+      }
+      box.append(eventRow(e));
+      if (group.length > 1) {
+        box.append(el("details", {class:"series"},
+          el("summary", {}, group.length + " Termine anzeigen"),
+          group.map(x => el("button", {class:"chip", on:{click:()=>openDetail(x)}},
+            short(x.d) + (x.t ? " · " + x.t : "")))));
+      }
+    }
+    offset += MAX_ROWS;
+    if (offset < items.length) {
+      const next = el("button", {class:"chip more", on:{click:()=>{ next.remove(); more(); }}},
+        "Mehr anzeigen · noch " + (items.length-offset));
+      target.append(next);
+    }
+  }
+  more();
+}
+
+function choose(view) {
+  state.view = view; state.search = ""; $("suche").value = "";
+  clearTimeout(searchTimer);
+  render(); window.scrollTo(0,0);
+}
+
+function overview(events) {
+  const tile = (key, title, count) => el("button", {class:"topic " + key, on:{click:()=>choose(key)}},
+    el("span", {}, title), el("strong", {}, count));
+  const grid = el("div", {class:"topics"});
+  for (const [k,label] of Object.entries(CATS)) {
+    const n = events.filter(e=>e.c === k).length;
+    if (n || ["party","konzert","markt"].includes(k))
+      grid.append(tile(k, label, n));
+  }
+  const picks = events.filter(e=>!e.st && (!e.t || e.d > today() || e.t >= new Date().toLocaleTimeString("de-DE",
+    {timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"})));
+  const settings = () => document.querySelector('[data-tab="einstellungen"]').click();
+  $("liste").replaceChildren(
+    el("div", {class:"personal"}, tile("mine", "Für mich", events.filter(personal).length),
+      el("button", {class:"adjust",on:{click:settings}}, "Anpassen")),
+    el("h2", {}, "Was möchtest du unternehmen?"), grid,
+    el("div", {class:"topics"}, tile("free","Kostenlos",events.filter(free).length),
+      tile("all","Alle Termine",events.length)),
+    el("div", {class:"actions"},
+      el("button", {on:{click:()=>document.querySelector('[data-tab="karte"]').click()}}, "Auf der Karte"),
+      picks.length ? el("button", {on:{click:()=>openDetail(picks[Math.floor(Math.random()*picks.length)])}}, "Überrasch mich") : null));
 }
 
 // --- Karte (Leaflet, erst beim Öffnen des Reiters geladen) ---------------------------
@@ -242,8 +308,21 @@ function render() {
   renderChips();
   const events = state.data.events.filter(visible);
   renderMap(true);
-  renderList($("liste"), events, state.search ? "Nichts gefunden." :
-    "In diesem Zeitraum steht (mit diesen Filtern) nichts an. Filter lockern oder weiterblättern.");
+  $("auswahl").replaceChildren();
+  if (!state.view && !state.search) overview(events);
+  else {
+    const title = state.search ? "Suchergebnisse" : CATS[state.view] ||
+      {mine:"Für mich", all:"Alle Termine", free:"Kostenlos"}[state.view];
+    $("auswahl").append(el("button", {class:"back",on:{click:()=>choose("")}}, "‹ Übersicht"),
+      el("strong", {}, title + " · " + events.length));
+    renderList($("liste"), events, state.search ? "Nichts gefunden." : "Keine passenden Termine in diesem Zeitraum.");
+    if (!events.length && state.view === "markt" && !state.search)
+      $("liste").append(el("button", {class:"chip",on:{click:()=>{
+        state.range = {kind:"month",first:state.range.first,last:addDays(state.range.first,29)};
+        state.rangeKey = ""; render();
+      }}}, "30 Tage ab diesem Datum"));
+  }
+  setTop();
   renderSaved();
   $("merk-zahl").textContent = Object.keys(state.saved).length ? `(${Object.keys(state.saved).length})` : "";
 }
@@ -307,25 +386,25 @@ function openDetail(e) {
   box.append(...[
     el("h2", {}, e.ti, e.st ? el("span", { class: "badge " + e.st }, e.st) : null),
     el("p", { class: "muted" }, `${fmtDay(e.d)}${e.t ? " · " + e.t + " Uhr" : ""} · ${CATS[e.c] || e.c}`),
-    el("p", {}, "📍 ", venueName(e.v)),
-    e.gl && e.gl.length ? el("p", {}, "🎵 ", e.gl.join(", ")) : null,
+    el("p", {}, "", venueName(e.v)),
+    e.gl && e.gl.length ? el("p", {}, "", e.gl.join(", ")) : null,
     e.s ? el("p", { class: "muted" }, e.s) : null].filter(Boolean));
 
   const actions = el("div", { class: "actions" });
   const saved = !!state.saved[e.k];
   actions.append(el("button", { class: saved ? "" : "primary", on: { click: () => {
     if (state.saved[e.k]) delete state.saved[e.k]; else state.saved[e.k] = { d: e.d, ti: e.ti, v: e.v };
-    persistSaved(); render(); openDetail(e); } } }, saved ? "★ Gemerkt" : "☆ Merken"));
+    persistSaved(); render(); openDetail(e); } } }, saved ? "Gemerkt" : "Merken"));
   // Erinnerung am Tag selbst kann nur der Bot schicken -> Link in den Bot (start=m_<Kennung>)
-  if (botLink(e, "m")) actions.append(linkButton("🔔 Im Bot erinnern", botLink(e, "m")));
+  if (botLink(e, "m")) actions.append(linkButton("Im Bot erinnern", botLink(e, "m")));
   if (safeUrl(e.u)) actions.append(linkButton("Zur Location-Seite ↗", e.u));
   if (IN_TG && botLink(e)) {
-    actions.append(linkButton("📅 Kalender (im Bot)", botLink(e)));   // Downloads gehen in Mini-Apps nicht zuverlässig
+    actions.append(linkButton("Kalender (im Bot)", botLink(e)));   // Downloads gehen in Mini-Apps nicht zuverlässig
   } else {
     actions.append(el("button", { on: { click: () => {
       const a = el("a", { href: URL.createObjectURL(new Blob([icsFor(e)], { type: "text/calendar" })),
         download: `${e.d}-${firstAct(e.ti).slice(0, 30).replace(/[^\wäöüß-]+/gi, "_")}.ics` });
-      document.body.append(a); a.click(); a.remove(); } } }, "📅 In den Kalender"));
+      document.body.append(a); a.click(); a.remove(); } } }, "In den Kalender"));
   }
   actions.append(el("button", { on: { click: () => share(e) } }, "Teilen"));
   if (v.lat !== undefined) actions.append(linkButton("In OpenStreetMap ↗",
@@ -365,6 +444,9 @@ $("weiter").addEventListener("click", () => { state.range = step(state.range, +1
 $("datum").addEventListener("change", (ev) => {
   if (!ev.target.value) return;
   state.range = { kind: "day", first: ev.target.value, last: ev.target.value }; state.rangeKey = ""; render(); });
+$("fertig").addEventListener("click", () => {
+  choose("mine"); document.querySelector('[data-tab="liste"]').click();
+});
 let searchTimer;
 $("suche").addEventListener("input", (ev) => {
   clearTimeout(searchTimer);
@@ -375,6 +457,8 @@ document.querySelectorAll("[data-close]").forEach((n) => n.addEventListener("cli
 document.addEventListener("keydown", (ev) => { if (ev.key === "Escape") closeSheet(); });
 document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => {
   state.tab = b.dataset.tab;
+  document.querySelector(".top").classList.toggle("compact", !["liste","karte"].includes(state.tab));
+  setTop();
   document.querySelectorAll(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
   for (const id of ["liste", "karte", "gemerkt", "einstellungen"]) $(id).hidden = id !== state.tab;
   if (state.tab === "einstellungen") renderVenues();
