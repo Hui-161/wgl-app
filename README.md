@@ -1,6 +1,6 @@
 # WGL – Was geht Leipzig? (Web-App)
 
-Termine Leipziger Locations: Konzerte, Partys, Theater, Lesungen, Kino.
+Leipziger Termine mit Themenübersicht, Märkten, Kino, Kultur und Musik. Mehrere Vorstellungen eines Titels am selben Ort lassen sich einzeln aufklappen.
 Läuft im Browser und als Telegram-Mini-App des Bots „WGL – Was geht Leipzig?“.
 
 - Statische Seite (`index.html`, `app.css`, `app.js`), kein Tracking, keine Cookies. Einzige Bibliothek:
@@ -9,7 +9,7 @@ Läuft im Browser und als Telegram-Mini-App des Bots „WGL – Was geht Leipzig
   sie werden erst geladen, wenn man den Reiter „Karte“ öffnet.
 - Termine kommen aus `events.json` auf dem Branch **`data`** (wird automatisch alle paar Stunden
   aktualisiert, immer genau ein Commit).
-- Einstellungen und Merkliste bleiben auf dem eigenen Gerät (`localStorage`).
+- Auswahl und Merkliste liegen im Browser. In Telegram synchronisiert CloudStorage die Filter und gemerkten Kennungen. „In der Nähe“ berechnet nach Zustimmung lokal einen Radius von drei Kilometern.
 - Alle Angaben ohne Gewähr – im Zweifel gilt die Seite der Location.
 
 Lokal testen: `events.json` als `dev-events.json` daneben legen und den Ordner über

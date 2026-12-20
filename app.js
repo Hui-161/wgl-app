@@ -125,7 +125,7 @@ const state = {
   genres: new Set(store.get("genres", [])),
   hidden: new Set(store.get("hidden", [])),
   saved: store.get("saved", {}),       // key -> {d, ti, v} (damit Gemerktes auch nach Ablauf lesbar bleibt)
-  search: "", view: "",
+  search: "", view: "", position: null,
   tab: "liste",
 };
 
@@ -134,6 +134,29 @@ function personal(e) {
   return !["konzert","party"].includes(e.c) || !state.genres.size || e.g.some(g => state.genres.has(g));
 }
 const free = e => /\b(eintritt frei|kostenlos|gratis|freier eintritt)\b/i.test(e.ti + " " + e.s);
+const ideas = {
+  outdoor: ["Nach draußen", e => e.c === "freizeit" || /open air|draußen|wanderung|spaziergang|freiluft/i.test(e.ti+" "+e.s)],
+  friends: ["Mit Freunden", e => ["quiz","fest","essen"].includes(e.c)],
+  date: ["Zu zweit", e => ["kunst","theater","essen","film"].includes(e.c)],
+  secondhand: ["Flohmarkt & Trödel", e => e.c === "markt" && /flohmarkt|trödel|antikmarkt|secondhand/i.test(e.ti)]
+};
+function distance(e) {
+  const v = state.data.venues[e.v], p = state.position;
+  if (!p || v?.lat == null || v.lon == null) return Infinity;
+  // Lokale Näherung für kurze Wege in Leipzig.
+  return Math.hypot((v.lat-p.latitude)*111.2, (v.lon-p.longitude)*111.2*Math.cos(p.latitude*Math.PI/180));
+}
+function nearby() {
+  const hint = $("near-hint");
+  const unavailable = () => { hint.textContent = "Kein Standort verfügbar. Du kannst die Karte auch ohne Standort öffnen."; };
+  if (!navigator.geolocation) return unavailable();
+  hint.textContent = "Standort wird ermittelt …";
+  navigator.geolocation.getCurrentPosition(({coords})=>{
+    if (!hint.isConnected || state.tab !== "liste") return;
+    state.position = coords;
+    choose("near");
+  }, unavailable, {timeout:8000});
+}
 function visible(e) {
   if (state.hidden.has(e.v)) return false;
 
@@ -142,6 +165,8 @@ function visible(e) {
     return state.search.split(/\s+/).every((w) => hay.includes(w));
   }
   if (e.d < state.range.first || e.d > state.range.last) return false;
+  if (state.view === "near") return distance(e) <= 3;
+  if (ideas[state.view]) return ideas[state.view][1](e);
   if (state.view === "mine") return personal(e);
   if (state.view === "free") return free(e);
   return !state.view || state.view === "all" || e.c === state.view;
@@ -173,7 +198,7 @@ function renderChips() {
 }
 
 function eventRow(e) {
-  const meta = [venueName(e.v), ...(e.gl || []).slice(0, 2)].join(" · ");
+  const meta = [venueName(e.v), ...(state.view === "near" && !state.search && Number.isFinite(distance(e)) ? [distance(e).toFixed(1).replace(".",",")+" km"] : []), ...(e.gl || []).slice(0, 2)].join(" · ");
   return el("button", { class: "ev", on: { click: () => openDetail(e) } },
     el("span", { class: "time" }, e.t || "–"),
     el("span", { class: "title" }, e.ti, e.st ? el("span", { class: "badge " + e.st }, e.st) : null),
@@ -217,6 +242,7 @@ function renderList(target, events, emptyText) {
 }
 
 function choose(view) {
+  if (view !== "near") state.position = null;
   state.view = view; state.search = ""; $("suche").value = "";
   clearTimeout(searchTimer);
   render(); window.scrollTo(0,0);
@@ -231,8 +257,8 @@ function overview(events) {
     if (n || ["party","konzert","markt"].includes(k))
       grid.append(tile(k, label, n));
   }
-  const picks = events.filter(e=>!e.st && (!e.t || e.d > today() || e.t >= new Date().toLocaleTimeString("de-DE",
-    {timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"})));
+  const now = new Date().toLocaleTimeString("de-DE", {timeZone:"Europe/Berlin",hour:"2-digit",minute:"2-digit"});
+  const picks = events.filter(e=>!e.st && (e.d > today() || (e.d === today() && (!e.t || e.t >= now))));
   const settings = () => document.querySelector('[data-tab="einstellungen"]').click();
   $("liste").replaceChildren(
     el("div", {class:"personal"}, tile("mine", "Für mich", events.filter(personal).length),
@@ -241,8 +267,13 @@ function overview(events) {
     el("div", {class:"topics"}, tile("free","Kostenlos",events.filter(free).length),
       tile("all","Alle Termine",events.length)),
     el("div", {class:"actions"},
-      el("button", {on:{click:()=>document.querySelector('[data-tab="karte"]').click()}}, "Auf der Karte"),
-      picks.length ? el("button", {on:{click:()=>openDetail(picks[Math.floor(Math.random()*picks.length)])}}, "Überrasch mich") : null));
+
+      el("button", {on:{click:nearby}}, "In der Nähe"),
+      picks.length ? el("button", {on:{click:()=>openDetail(picks[Math.floor(Math.random()*picks.length)])}}, "Überrasch mich") : null),
+    el("p", {id:"near-hint",class:"muted",role:"status"}),
+    el("details", {class:"ideas"}, el("summary", {}, "Weitere Ideen"),
+      el("div", {class:"topics"}, Object.entries(ideas).map(([k,[label,match]])=>tile(k,label,events.filter(match).length)))));
+
 }
 
 // --- Karte (Leaflet, erst beim Öffnen des Reiters geladen) ---------------------------
@@ -311,13 +342,20 @@ function render() {
   $("auswahl").replaceChildren();
   if (!state.view && !state.search) overview(events);
   else {
-    const title = state.search ? "Suchergebnisse" : CATS[state.view] ||
-      {mine:"Für mich", all:"Alle Termine", free:"Kostenlos"}[state.view];
+    const title = state.search ? "Suchergebnisse" : CATS[state.view] || ideas[state.view]?.[0] ||
+      {mine:"Für mich", all:"Alle Termine", free:"Kostenlos", near:"Bis 3 km"}[state.view];
     $("auswahl").append(el("button", {class:"back",on:{click:()=>choose("")}}, "‹ Übersicht"),
       el("strong", {}, title + " · " + events.length));
     renderList($("liste"), events, state.search ? "Nichts gefunden." : "Keine passenden Termine in diesem Zeitraum.");
-    if (!events.length && state.view === "markt" && !state.search)
-      $("liste").append(el("button", {class:"chip",on:{click:()=>{
+    if (state.view === "near" && !state.search)
+      $("liste").prepend(el("p", {class:"muted"}, "Luftlinie zu Orten mit bekannten Koordinaten. Dein Standort bleibt in diesem Fenster."));
+    if (state.view === "markt" && !state.search)
+      $("liste").prepend(el("button", {class:"chip",on:{click:()=>{
+        state.range = {kind:"month",first:state.range.first,last:addDays(state.range.first,29)};
+        state.rangeKey = ""; choose("secondhand");
+      }}}, "Flohmärkte · nächste 30 Tage"));
+    if (["markt","secondhand"].includes(state.view) && !state.search && state.range.kind !== "month")
+      $("liste").prepend(el("button", {class:"chip",on:{click:()=>{
         state.range = {kind:"month",first:state.range.first,last:addDays(state.range.first,29)};
         state.rangeKey = ""; render();
       }}}, "30 Tage ab diesem Datum"));

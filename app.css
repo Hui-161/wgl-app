@@ -106,7 +106,8 @@ button:not(.ev,.sheet-close,.leaflet-container *),
   color:black; background:var(--bg); box-shadow:var(--edge); border:0; border-radius:0; cursor:pointer;
 }
 button:focus-visible,a:focus-visible,.date-pick:focus-within { outline:1px dotted currentColor; outline-offset:-5px }
-button:not(.ev):active,.tabs button.active,.chip.on,.actions .primary {
+button:not(.ev):active { box-shadow:var(--inset) }
+.tabs button.active,.chip.on,.actions .primary {
   box-shadow:var(--inset); background:#e6e6e6; font-weight:bold; color:#000;
 }
 .chip.on {color:#000080}
@@ -145,3 +146,7 @@ button:not(.ev):active,.tabs button.active,.chip.on,.actions .primary {
 #kategorien,#genres { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
 #einstellungen .chip { min-height:40px; white-space:normal; padding:6px; font-size:14px }
 .compact #auswahl { display:none }
+
+.ideas summary {cursor:pointer; padding:8px 0; color:var(--accent)}
+.actions button {min-height:40px}
+#liste .actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
