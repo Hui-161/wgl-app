@@ -182,7 +182,7 @@ function renderChips() {
 
   const k = $("kategorien"); k.replaceChildren();
   for (const [key, label] of Object.entries(CATS))
-    k.append(el("button", { "aria-pressed": String(state.cats.has(key)), class: "chip" + (state.cats.has(key) ? " on" : ""), on: { click: () => {
+    k.append(el("button", { "data-cat": key, "aria-pressed": String(state.cats.has(key)), class: "chip" + (state.cats.has(key) ? " on" : ""), on: { click: () => {
       state.cats.has(key) ? state.cats.delete(key) : state.cats.add(key);
       store.set("cats", [...state.cats]); render(); } } }, label));
 
@@ -198,7 +198,7 @@ function renderChips() {
 }
 
 function categoryLabel(e) {
-  return el("span", { class: "category" }, CATS[e.c] || e.c || "Sonstiges");
+  return el("span", { class: "category", "data-cat": e.c }, CATS[e.c] || e.c || "Sonstiges");
 }
 
 function eventRow(e) {
@@ -253,7 +253,7 @@ function choose(view) {
 }
 
 function overview(events) {
-  const tile = (key, title, count) => el("button", {class:"topic " + key, on:{click:()=>choose(key)}},
+  const tile = (key, title, count) => el("button", {class:"topic " + key, "data-cat": CATS[key] ? key : null, on:{click:()=>choose(key)}},
     el("span", {}, title), el("strong", {}, count));
   const grid = el("div", {class:"topics"});
   for (const [k,label] of Object.entries(CATS)) {

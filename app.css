@@ -19,9 +19,10 @@ h1 { font-size:16px; margin:0; }
 .compact > :not(.brand) { display:none }
 .compact .brand { margin-bottom:0 }
 .compact { padding-bottom:3px }
-h1::before,.topic:not(.mine)::before {
+h1::before,.topic[data-cat]::before {
   content:""; display:inline-block; flex:none; width:15px; height:10px; margin-right:6px;
-  background:#ffdf7b; border:1px solid #402c00; box-shadow:inset 1px 1px #fff8cc,inset -1px -1px #c28f25;
+  background:var(--cat,#ffdf7b); border:1px solid #222;
+  box-shadow:inset 1px 1px #ffffff80,inset -1px -1px #0003;
   clip-path:polygon(0 0,40% 0,55% 18%,100% 18%,100% 100%,0 100%);
 }
 h2 { font-size: 16px; margin: 20px 0 6px; }
@@ -58,7 +59,25 @@ main { padding:0 12px 84px; }
 .ev .title { font-weight: 600; overflow-wrap: anywhere; }
 .ev .meta { grid-column: 2; display:flex; flex-wrap:wrap; align-items:center; gap:3px 7px;
   color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
-.category { display:inline-block; padding:1px 5px; background:#ffffdf; color:#000080;
+/* Gleiche Farben für Ordner, Auswahl und Terminlisten. */
+[data-cat="party"]     { --cat:#800080 }
+[data-cat="konzert"]   { --cat:#000080 }
+[data-cat="markt"]     { --cat:#ffdf70 }
+[data-cat="essen"]     { --cat:#ff9955 }
+[data-cat="freizeit"]  { --cat:#008000 }
+[data-cat="quiz"]      { --cat:#99ffff }
+[data-cat="fest"]      { --cat:#c00000 }
+[data-cat="familie"]   { --cat:#ffb6dc }
+[data-cat="theater"]   { --cat:#800000 }
+[data-cat="film"]      { --cat:#007575 }
+[data-cat="lesung"]    { --cat:#b5cfff }
+[data-cat="kunst"]     { --cat:#c4aaef }
+[data-cat="sonstiges"] { --cat:#d4d0c8 }
+:is([data-cat="party"],[data-cat="konzert"],[data-cat="freizeit"],[data-cat="fest"],
+    [data-cat="theater"],[data-cat="film"]) { --cat-text:white }
+#kategorien [data-cat]::before { content:""; display:inline-block; margin-right:5px;
+  width:10px; height:10px; background:var(--cat); border:1px solid #555; box-shadow:inset 1px 1px #ffffff80 }
+.category { display:inline-block; padding:1px 5px; background:var(--cat,#d4d0c8); color:var(--cat-text,black);
   border:1px solid #808080; font:bold 12px/1.35 Tahoma,Arial,sans-serif; vertical-align:middle; }
 .ev .star { grid-row: 1 / span 2; grid-column: 3; color: var(--accent); }
 .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 0; margin-left: 6px;
@@ -139,7 +158,7 @@ button:not(.ev):active { box-shadow:var(--inset) }
 .loc-list { background:white; box-shadow:var(--inset); padding:4px 10px }
 @media(max-width:370px){
   .topic {padding:8px;font-size:13px}
-  .topic:not(.mine)::before {display:none}
+  .topic[data-cat]::before {width:10px;height:9px;margin-right:4px}
   .range .chip {padding:4px;font-size:12px}
   h1 {font-size:14px}
   .brand .muted {font-size:11px}
