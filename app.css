@@ -51,12 +51,15 @@ main { padding:0 12px 84px; }
 .day { margin-top: 14px; }
 .day h3 { position: sticky; top: var(--top-h, 210px); z-index: 2; background:var(--accent); color:white; margin:0;
   padding:6px 8px; font-size:14px; text-transform: uppercase; letter-spacing: .03em; }
-.ev { display: grid; grid-template-columns: 48px 1fr auto; gap: 2px 10px; width: 100%; text-align: left;
+.ev { display: grid; grid-template-columns: 48px minmax(0,1fr) auto; gap: 2px 10px; width: 100%; text-align: left;
   padding: 9px 4px; border: 0; border-bottom: 1px solid var(--line); background:white; cursor:pointer; }
 .ev:active { background: var(--bg2); }
 .ev .time { font-variant-numeric: tabular-nums; color: var(--muted); padding-top: 1px; }
 .ev .title { font-weight: 600; overflow-wrap: anywhere; }
-.ev .meta { grid-column: 2; color: var(--muted); font-size: 13px; }
+.ev .meta { grid-column: 2; display:flex; flex-wrap:wrap; align-items:center; gap:3px 7px;
+  color:var(--muted); font-size:13px; overflow-wrap:anywhere; }
+.category { display:inline-block; padding:1px 5px; background:#ffffdf; color:#000080;
+  border:1px solid #808080; font:bold 12px/1.35 Tahoma,Arial,sans-serif; vertical-align:middle; }
 .ev .star { grid-row: 1 / span 2; grid-column: 3; color: var(--accent); }
 .badge { display: inline-block; font-size: 11px; padding: 1px 6px; border-radius: 0; margin-left: 6px;
   background: var(--bg2); color: var(--muted); font-weight: 500; vertical-align: 1px; }

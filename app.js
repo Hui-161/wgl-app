@@ -197,13 +197,17 @@ function renderChips() {
   $("datum").value = state.range.first;
 }
 
+function categoryLabel(e) {
+  return el("span", { class: "category" }, CATS[e.c] || e.c || "Sonstiges");
+}
+
 function eventRow(e) {
   const meta = [venueName(e.v), ...(state.view === "near" && !state.search && Number.isFinite(distance(e)) ? [distance(e).toFixed(1).replace(".",",")+" km"] : []), ...(e.gl || []).slice(0, 2)].join(" · ");
   return el("button", { class: "ev", on: { click: () => openDetail(e) } },
     el("span", { class: "time" }, e.t || "–"),
     el("span", { class: "title" }, e.ti, e.st ? el("span", { class: "badge " + e.st }, e.st) : null),
     state.saved[e.k] ? el("span", { class: "star", "aria-label": "gemerkt" }, "ja") : el("span"),
-    el("span", { class: "meta" }, meta));
+    el("span", { class: "meta" }, categoryLabel(e), el("span", {}, meta)));
 }
 
 function renderList(target, events, emptyText) {
@@ -323,7 +327,7 @@ function renderMap(fit) {
     const v = state.data.venues[key];
     const pop = el("div", { class: "map-pop" }, el("h4", {}, `${v.n} (${evs.length})`),
       evs.slice(0, 12).map((e) => el("button", { on: { click: () => openDetail(e) } },
-        el("span", { class: "when" }, `${short(e.d)} ${e.t || ""}`), e.ti)),
+        el("span", { class: "when" }, `${short(e.d)} ${e.t || ""}`), categoryLabel(e), " ", e.ti)),
       evs.length > 12 ? el("p", { class: "muted" }, `… und ${evs.length - 12} weitere`) : null);
     L.marker([v.lat, v.lon], { title: v.n }).bindPopup(pop, { maxWidth: 260 }).addTo(markerLayer);
     points.push([v.lat, v.lon]);
@@ -423,7 +427,7 @@ function openDetail(e) {
   const v = state.data.venues[e.v] || {};
   box.append(...[
     el("h2", {}, e.ti, e.st ? el("span", { class: "badge " + e.st }, e.st) : null),
-    el("p", { class: "muted" }, `${fmtDay(e.d)}${e.t ? " · " + e.t + " Uhr" : ""} · ${CATS[e.c] || e.c}`),
+    el("p", { class: "muted" }, categoryLabel(e), " ", fmtDay(e.d), e.t ? " · " + e.t + " Uhr" : ""),
     el("p", {}, "", venueName(e.v)),
     e.gl && e.gl.length ? el("p", {}, "", e.gl.join(", ")) : null,
     e.s ? el("p", { class: "muted" }, e.s) : null].filter(Boolean));
